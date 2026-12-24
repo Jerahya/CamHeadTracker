@@ -116,6 +116,14 @@
                     android:text="@string/calibrate" />
             </LinearLayout>
 
+            <Button
+                android:id="@+id/oledMode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/oled_mode" />
+
+            <TextView style="@style/Hint" android:text="@string/oled_hint" />
+
             <TextView style="@style/Section" android:text="@string/section_camera" />
 
             <TextView style="@style/Label" android:text="@string/frame_rate" />

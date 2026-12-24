@@ -131,6 +131,10 @@ then all tuning has to happen in the app or the game.
 The preview shows the camera image and the tracked points. Turn either off to save a
 little CPU.
 
+Tap **OLED black screen** to save display power. The app keeps the phone awake,
+pauses preview rendering, and continues tracking and any active UDP stream.
+Tap anywhere or press Back to restore the controls.
+
 ## Tips
 
 - Light your face evenly. A desk lamp beside the monitor makes tracking steadier than

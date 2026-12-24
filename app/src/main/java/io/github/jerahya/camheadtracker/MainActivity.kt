@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.Typeface
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
@@ -16,6 +17,7 @@ import android.util.Size
 import android.view.OrientationEventListener
 import android.view.Surface
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -30,6 +32,7 @@ import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
@@ -42,6 +45,9 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -80,6 +86,7 @@ class MainActivity : AppCompatActivity() {
     private var countdown = 0
 
     @Volatile private var showImage = true
+    @Volatile private var oledMode = false
     @Volatile private var boost = 1f
     @Volatile private var sending = false
     @Volatile private var hasPose = false
@@ -148,6 +155,7 @@ class MainActivity : AppCompatActivity() {
         updateSendingUi()
 
         setupViewToggles()
+        setupOledMode()
         setupSmoothing()
         setupBoost()
         setupResolution()
@@ -224,6 +232,48 @@ class MainActivity : AppCompatActivity() {
     private fun hasCameraPermission() =
         ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Android may reveal the bars when returning from another app.
+        if (hasFocus && oledMode)
+            WindowCompat.getInsetsController(window, root).hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun setupOledMode() {
+        val screen = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            contentDescription = getString(R.string.restore_controls)
+            isFocusable = true
+            visibility = View.GONE
+        }
+        val fill = ViewGroup.LayoutParams.MATCH_PARENT
+        addContentView(screen, ViewGroup.LayoutParams(fill, fill))
+        val insets = WindowCompat.getInsetsController(window, screen)
+        val bars = WindowInsetsCompat.Type.systemBars()
+        val originalBehavior = insets.systemBarsBehavior
+        val back = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                isEnabled = false
+                oledMode = false
+                screen.visibility = View.GONE
+                root.visibility = View.VISIBLE
+                insets.systemBarsBehavior = originalBehavior
+                insets.show(bars)
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, back)
+        screen.setOnClickListener { back.handleOnBackPressed() }
+        findViewById<Button>(R.id.oledMode).setOnClickListener {
+            oledMode = true
+            back.isEnabled = true
+            currentFocus?.clearFocus()
+            root.visibility = View.INVISIBLE
+            screen.visibility = View.VISIBLE
+            insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insets.hide(bars or WindowInsetsCompat.Type.ime())
+        }
+    }
+
     private fun setupViewToggles() {
         val imageBox = findViewById<CheckBox>(R.id.showImage)
         val pointsBox = findViewById<CheckBox>(R.id.showPoints)
@@ -235,7 +285,6 @@ class MainActivity : AppCompatActivity() {
         imageBox.setOnCheckedChangeListener { _, checked ->
             showImage = checked
             wireframe.showImage = checked
-            tracker?.keepImage = checked
             prefs.edit().putBoolean("showImage", checked).apply()
         }
         pointsBox.setOnCheckedChangeListener { _, checked ->
@@ -454,10 +503,12 @@ class MainActivity : AppCompatActivity() {
                 useCase.targetRotation = rotation
             useCase.setAnalyzer(cameraExecutor) { image ->
                 val t = tracker ?: FaceTracker(this, ::onTrackerResult).also {
-                    it.keepImage = showImage
                     it.boost = boost
                     tracker = it
                 }
+                val preview = !oledMode
+                t.keepImage = preview && showImage
+                t.keepPoints = preview && wireframe.showPoints
                 t.analyze(image)
             }
             analysis = useCase
@@ -486,8 +537,6 @@ class MainActivity : AppCompatActivity() {
         if (sending && hasPose)
             sender.send(pose)
 
-        wireframe.update(result.image, result.landmarks, result.imageWidth, result.imageHeight)
-
         val now = SystemClock.uptimeMillis()
         rateFrames++
         if (now - rateSinceMs >= 1000) {
@@ -495,6 +544,9 @@ class MainActivity : AppCompatActivity() {
             rateFrames = 0
             rateSinceMs = now
         }
+        if (oledMode)
+            return
+        wireframe.update(result.image, result.landmarks, result.imageWidth, result.imageHeight)
         if (now - lastReadoutMs < 100)
             return
         lastReadoutMs = now

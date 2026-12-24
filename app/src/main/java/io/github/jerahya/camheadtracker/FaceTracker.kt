@@ -27,6 +27,7 @@ class FaceTracker(
     private val onResult: (FaceResult) -> Unit,
 ) {
     @Volatile var keepImage = false
+    @Volatile var keepPoints = true
 
     private val landmarker: FaceLandmarker = create(context, Delegate.GPU)
         ?: create(context, Delegate.CPU)
@@ -46,7 +47,7 @@ class FaceTracker(
                 val matrices = result.facialTransformationMatrixes()
                 val matrix = if (matrices.isPresent && matrices.get().isNotEmpty()) matrices.get()[0] else null
                 val faces = result.faceLandmarks()
-                val landmarks = if (faces.isNotEmpty()) {
+                val landmarks = if (keepPoints && faces.isNotEmpty()) {
                     val face = faces[0]
                     FloatArray(face.size * 2).also { xy ->
                         face.forEachIndexed { i, p ->

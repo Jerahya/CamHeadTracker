@@ -13,6 +13,9 @@
     <string name="start">Start sending</string>
     <string name="stop">Stop sending</string>
     <string name="calibrate">Calibrate</string>
+    <string name="oled_mode">OLED black screen</string>
+    <string name="oled_hint">Tracking continues. Tap anywhere or press Back to restore controls.</string>
+    <string name="restore_controls">Restore tracking controls</string>
     <string name="calibrating">Look at your screen… %d</string>
     <string name="calibrated">Calibrated</string>
 
